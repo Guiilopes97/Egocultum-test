@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App;
 
 use App\Alerts\AlertEngine;
+use App\Favorites\FavoritesRepository;
 use App\Forecast\ForecastCache;
 use App\Forecast\ForecastService;
 use App\Forecast\OpenMeteoClient;
@@ -17,6 +18,7 @@ final class Bootstrap
     {
         $dbPath = self::env('DB_PATH', dirname(__DIR__, 2) . '/data/app.sqlite');
         $pdo = Database::connect($dbPath);
+        $clock = new SystemClock();
 
         $forecasts = new ForecastService(
             new OpenMeteoClient(
@@ -26,11 +28,11 @@ final class Bootstrap
             ),
             new ForecastCache($pdo),
             new AlertEngine(),
-            new SystemClock(),
+            $clock,
             (int) self::env('CACHE_TTL_SECONDS', (string) ForecastService::TTL_SECONDS),
         );
 
-        return new Api($forecasts);
+        return new Api($forecasts, new FavoritesRepository($pdo, $clock));
     }
 
     private static function env(string $name, string $default): string

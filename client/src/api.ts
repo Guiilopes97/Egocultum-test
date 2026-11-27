@@ -70,6 +70,28 @@ async function request<T>(url: string, init?: RequestInit): Promise<Result<T>> {
   return { ok: false, status: res.status, message };
 }
 
+export interface Favorite extends Coords {
+  id: number;
+  name: string;
+}
+
+export async function listFavorites(): Promise<Result<Favorite[]>> {
+  const res = await request<{ favorites: Favorite[] }>('/api/favorites');
+  return res.ok ? { ok: true, data: res.data.favorites } : res;
+}
+
+export function saveFavorite(name: string, { latitude, longitude }: Coords): Promise<Result<Favorite>> {
+  return request<Favorite>('/api/favorites', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, latitude, longitude }),
+  });
+}
+
+export function deleteFavorite(id: number): Promise<Result<void>> {
+  return request<void>(`/api/favorites/${id}`, { method: 'DELETE' });
+}
+
 export function getForecast({ latitude, longitude }: Coords): Promise<Result<Forecast>> {
   const q = new URLSearchParams({ lat: String(latitude), lon: String(longitude) });
   return request<Forecast>(`/api/forecast?${q}`);

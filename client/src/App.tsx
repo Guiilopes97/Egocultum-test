@@ -7,6 +7,7 @@ import { AlertList } from './components/AlertList';
 import { ForecastTable } from './components/ForecastTable';
 import { StatusBanner } from './components/StatusBanner';
 import { Attribution } from './components/Attribution';
+import { Favorites } from './components/Favorites';
 
 type ForecastState =
   | { status: 'idle' }
@@ -103,6 +104,14 @@ export default function App() {
         )}
 
         {place && <ForecastView state={forecast} onRetry={() => void load(place)} />}
+
+        <Favorites
+          current={place}
+          onOpen={(f) => {
+            setPickerOpen(false);
+            setPlace({ latitude: f.latitude, longitude: f.longitude, label: f.name });
+          }}
+        />
       </main>
 
       <Attribution />

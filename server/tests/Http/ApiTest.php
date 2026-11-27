@@ -6,6 +6,7 @@ namespace App\Tests\Http;
 
 use App\Alerts\AlertEngine;
 use App\Database;
+use App\Favorites\FavoritesRepository;
 use App\Forecast\ForecastCache;
 use App\Forecast\ForecastService;
 use App\Forecast\UpstreamException;
@@ -23,7 +24,42 @@ final class ApiTest extends TestCase
     {
         $this->provider = new FakeProvider();
         $pdo = Database::connect(':memory:');
-        $this->api = new Api(new ForecastService($this->provider, new ForecastCache($pdo), new AlertEngine(), new FakeClock(1_800_000_000)));
+        $clock = new FakeClock(1_800_000_000);
+        $this->api = new Api(
+            new ForecastService($this->provider, new ForecastCache($pdo), new AlertEngine(), $clock),
+            new FavoritesRepository($pdo, $clock),
+        );
+    }
+
+    public function testFavoritesLifecycle(): void
+    {
+        self::assertSame(['favorites' => []], $this->api->handle('GET', '/api/favorites')->body);
+
+        $created = $this->api->handle('POST', '/api/favorites', body: ['name' => '  Casa  ', 'latitude' => 38.7139, 'longitude' => '-9,1394']);
+        self::assertSame(201, $created->status);
+        self::assertSame(['id' => 1, 'name' => 'Casa', 'latitude' => 38.71, 'longitude' => -9.14], $created->body);
+
+        // Mesmo local (após arredondar) → atualiza o nome, não duplica.
+        $this->api->handle('POST', '/api/favorites', body: ['name' => 'Lisboa', 'latitude' => 38.71, 'longitude' => -9.14]);
+        $this->api->handle('POST', '/api/favorites', body: ['name' => 'Porto', 'latitude' => 41.15, 'longitude' => -8.61]);
+        $list = $this->api->handle('GET', '/api/favorites')->body['favorites'];
+        self::assertSame(['Lisboa', 'Porto'], array_column($list, 'name'));
+
+        self::assertSame(204, $this->api->handle('DELETE', '/api/favorites/1')->status);
+        self::assertSame(404, $this->api->handle('DELETE', '/api/favorites/1')->status);
+        self::assertCount(1, $this->api->handle('GET', '/api/favorites')->body['favorites']);
+    }
+
+    public function testFavoriteValidation(): void
+    {
+        $noName = $this->api->handle('POST', '/api/favorites', body: ['name' => ' ', 'latitude' => 1, 'longitude' => 1]);
+        $badCoords = $this->api->handle('POST', '/api/favorites', body: ['name' => 'X', 'latitude' => 95, 'longitude' => 1]);
+        $tooLong = $this->api->handle('POST', '/api/favorites', body: ['name' => str_repeat('a', 81), 'latitude' => 1, 'longitude' => 1]);
+        $noBody = $this->api->handle('POST', '/api/favorites');
+
+        foreach ([$noName, $badCoords, $tooLong, $noBody] as $res) {
+            self::assertSame(400, $res->status);
+        }
     }
 
     public function testForecastOk(): void
