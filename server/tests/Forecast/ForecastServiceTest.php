@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Forecast;
 
 use App\Alerts\AlertEngine;
-use App\Clock;
 use App\Database;
 use App\Forecast\Coordinates;
 use App\Forecast\ForecastCache;
-use App\Forecast\ForecastProvider;
 use App\Forecast\ForecastService;
 use App\Forecast\UpstreamException;
+use App\Tests\Support\FakeClock;
+use App\Tests\Support\FakeProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ForecastServiceTest extends TestCase
@@ -125,49 +125,5 @@ final class ForecastServiceTest extends TestCase
 
         self::assertSame(3, $this->provider->calls);
         self::assertSame('open-meteo', $result['meta']['source']);
-    }
-}
-
-final class FakeProvider implements ForecastProvider
-{
-    public int $calls = 0;
-    public ?UpstreamException $failWith = null;
-
-    public function fetch(Coordinates $coordinates): array
-    {
-        $this->calls++;
-        if ($this->failWith !== null) {
-            throw $this->failWith;
-        }
-
-        return [
-            'latitude' => $coordinates->latitude,
-            'longitude' => $coordinates->longitude,
-            'timezone' => 'Europe/Lisbon',
-            'elevation' => 77.0,
-            'daily' => [
-                'time' => ['2026-12-01', '2026-12-02', '2026-12-03'],
-                'temperature_2m_min' => [-1.0, null, 5],
-                'temperature_2m_max' => [8.0, 9.5, 12],
-                'precipitation_sum' => [0.0, 25.1, null],
-            ],
-        ];
-    }
-}
-
-final class FakeClock implements Clock
-{
-    public function __construct(private int $now)
-    {
-    }
-
-    public function now(): int
-    {
-        return $this->now;
-    }
-
-    public function advance(int $seconds): void
-    {
-        $this->now += $seconds;
     }
 }
