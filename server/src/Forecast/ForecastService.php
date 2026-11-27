@@ -7,6 +7,7 @@ namespace App\Forecast;
 use App\Alerts\Alert;
 use App\Alerts\AlertEngine;
 use App\Clock;
+use InvalidArgumentException;
 
 /**
  * Junta cache, Open-Meteo e regras de alertas.
@@ -19,6 +20,7 @@ use App\Clock;
 final class ForecastService
 {
     public const TTL_SECONDS = 3600;
+    public const MAX_IMPORT_DAYS = 366;
 
     public function __construct(
         private readonly ForecastProvider $provider,
@@ -56,6 +58,45 @@ final class ForecastService
         $this->cache->put($key, $payload, $now);
 
         return $this->build($coordinates, $payload, $now, 'open-meteo');
+    }
+
+    /**
+     * Aplica as regras a uma resposta da Open-Meteo enviada pelo utilizador (ex.: exemplo.json),
+     * sem cache nem chamadas à API. Devolve o mesmo formato que forecast(), com source "import".
+     *
+     * @param array<mixed> $payload
+     * @return array<string,mixed>
+     * @throws InvalidArgumentException se não tiver o formato da Open-Meteo
+     */
+    public function fromImport(array $payload): array
+    {
+        $time = $payload['daily']['time'] ?? null;
+        if (!is_array($time)) {
+            throw new InvalidArgumentException('O ficheiro não tem o formato da Open-Meteo: falta "daily.time".');
+        }
+        if (count($time) > self::MAX_IMPORT_DAYS) {
+            throw new InvalidArgumentException(sprintf('O ficheiro tem demasiados dias (máximo %d).', self::MAX_IMPORT_DAYS));
+        }
+        $daily = $payload['daily'];
+
+        return [
+            'location' => [
+                'latitude' => self::num($payload['latitude'] ?? null),
+                'longitude' => self::num($payload['longitude'] ?? null),
+                'timezone' => is_string($payload['timezone'] ?? null) ? $payload['timezone'] : null,
+                'elevation' => self::num($payload['elevation'] ?? null),
+            ],
+            'days' => self::days($daily),
+            'alerts' => array_map(fn (Alert $a) => $a->toArray(), $this->engine->evaluate($daily)),
+            'meta' => [
+                'source' => 'import',
+                'stale' => false,
+                'fetchedAt' => null,
+                'expiresAt' => null,
+                'message' => null,
+                'upstreamError' => null,
+            ],
+        ];
     }
 
     /**

@@ -20,7 +20,12 @@ $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 
 if (str_starts_with($path, '/api/') || $path === '/api') {
     $body = null;
-    $raw = file_get_contents('php://input');
+    $raw = file_get_contents('php://input', length: 1_048_577);
+    if (is_string($raw) && strlen($raw) > 1_048_576) {
+        (new App\Http\Response(413, ['error' => 'payload_too_large', 'message' => 'O ficheiro é demasiado grande (máximo 1 MB).']))->send();
+
+        return true;
+    }
     if (is_string($raw) && $raw !== '') {
         $decoded = json_decode($raw, true);
         $body = is_array($decoded) ? $decoded : [];

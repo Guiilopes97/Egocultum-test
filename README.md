@@ -44,7 +44,7 @@ docker compose run --rm app vendor/bin/phpunit
 
 Sem Docker: `cd server && vendor/bin/phpunit`.
 
-São 49 testes PHPUnit:
+São 51 testes PHPUnit:
 
 - **Regras dos alertas** ([AlertEngineTest](server/tests/Alerts/AlertEngineTest.php)): limites exatos (0 °C, 20 mm, 1 mm), seca com 4 e com 5 dias, seca até ao último dia, vários períodos, `null` em cada regra, séries em falta ou mais curtas, e o próprio `exemplo.json`.
 - **Cache e falhas** ([ForecastServiceTest](server/tests/Forecast/ForecastServiceTest.php)): usa um relógio e um provider falsos, sem rede. Cobre o TTL de 1 h, coordenadas próximas a partilhar a cache, cache expirada servida quando a Open-Meteo falha, e o erro quando não há cache.
@@ -57,6 +57,11 @@ docker compose run --rm app php bin/alertas.php ../exemplo.json
 ```
 
 Sem Docker: `cd server && php bin/alertas.php ../exemplo.json`. Com `--json`, a saída sai em JSON.
+
+Também dá para importar o ficheiro na própria app, com o botão **"Importar ficheiro JSON"** no topo da página.
+
+- O browser só lê o ficheiro e confirma que é JSON. Depois envia-o para `POST /api/alerts`, e o servidor aplica as mesmas regras sem chamar a Open-Meteo nem usar a cache.
+- A app mostra a tabela e os alertas do ficheiro, com um aviso de que não são dados em direto. "Voltar à previsão" regressa ao local escolhido.
 
 Saída:
 
@@ -81,6 +86,7 @@ Notas sobre o ficheiro:
 | Método | Caminho | Descrição |
 |---|---|---|
 | GET | `/api/forecast?lat=38.71&lon=-9.14` | Previsão, alertas e `meta` (origem, `stale`, `fetchedAt`). Aceita `38,71` ou `38.71`. |
+| POST | `/api/alerts` | Corpo: uma resposta da Open-Meteo (ex.: `exemplo.json`). Devolve `days` e `alerts` no mesmo formato de `/api/forecast`, com `meta.source: "import"`. 400 se faltar `daily.time`, 413 acima de 1 MB. |
 | GET | `/api/favorites` | Lista os favoritos. |
 | POST | `/api/favorites` | `{ "name", "latitude", "longitude" }` → 201 |
 | DELETE | `/api/favorites/{id}` | 204, ou 404 se o favorito não existir |

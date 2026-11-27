@@ -134,6 +134,9 @@ td.badges { text-align: left; letter-spacing: 2px; }
 .fav-form { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 .fav-form input { flex: 1; min-width: 160px; }
 
+.import { display: inline-flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.import .field-error { margin: 0; font-size: 0.85rem; }
+
 .attribution { text-align: center; font-size: 0.9rem; color: var(--muted); }
 .attribution a { color: inherit; }
 

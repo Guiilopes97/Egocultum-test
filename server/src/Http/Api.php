@@ -32,6 +32,7 @@ final class Api
             return match (true) {
                 $path === '/api/health' && $method === 'GET' => Response::json(['ok' => true]),
                 $path === '/api/forecast' && $method === 'GET' => $this->forecast($query),
+                $path === '/api/alerts' && $method === 'POST' => Response::json($this->forecasts->fromImport($body ?? [])),
                 $path === '/api/favorites' && $method === 'GET' => Response::json(['favorites' => $this->favorites->all()]),
                 $path === '/api/favorites' && $method === 'POST' => $this->saveFavorite($body ?? []),
                 $method === 'DELETE' && preg_match('#^/api/favorites/(\d+)$#', $path, $m) === 1 => $this->deleteFavorite((int) $m[1]),

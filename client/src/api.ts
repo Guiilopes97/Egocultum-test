@@ -19,14 +19,14 @@ export interface Day {
 }
 
 export interface Forecast {
-  location: { latitude: number; longitude: number; timezone: string | null; elevation: number | null };
+  location: { latitude: number | null; longitude: number | null; timezone: string | null; elevation: number | null };
   days: Day[];
   alerts: Alert[];
   meta: {
-    source: 'cache' | 'open-meteo';
+    source: 'cache' | 'open-meteo' | 'import';
     stale: boolean;
-    fetchedAt: string;
-    expiresAt: string;
+    fetchedAt: string | null; // null quando os dados vêm de um ficheiro importado
+    expiresAt: string | null;
     message: string | null;
     upstreamError: string | null;
   };
@@ -90,6 +90,15 @@ export function saveFavorite(name: string, { latitude, longitude }: Coords): Pro
 
 export function deleteFavorite(id: number): Promise<Result<void>> {
   return request<void>(`/api/favorites/${id}`, { method: 'DELETE' });
+}
+
+/** Envia uma resposta da Open-Meteo (ex.: exemplo.json) para o servidor aplicar as regras. */
+export function importForecast(payload: unknown): Promise<Result<Forecast>> {
+  return request<Forecast>('/api/alerts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
 }
 
 export function getForecast({ latitude, longitude }: Coords): Promise<Result<Forecast>> {
