@@ -1,0 +1,18 @@
+# PHP
+server/vendor/
+server/.phpunit.cache/
+server/public/app/
+
+# Node
+client/node_modules/
+client/dist/
+
+# Dados locais (SQLite)
+data/
+*.sqlite
+
+# Editores / SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
