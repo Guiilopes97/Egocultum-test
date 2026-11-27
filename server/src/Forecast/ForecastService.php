@@ -1,0 +1,124 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Forecast;
+
+use App\Alerts\Alert;
+use App\Alerts\AlertEngine;
+use App\Clock;
+
+/**
+ * Junta cache, Open-Meteo e regras de alertas.
+ *
+ * - Cache fresca (< TTL): responde sem chamar a Open-Meteo.
+ * - Cache expirada ou inexistente: chama a Open-Meteo e guarda.
+ * - Open-Meteo falha: se houver cache (mesmo expirada) responde com ela e stale=true;
+ *   se não houver, propaga a UpstreamException.
+ */
+final class ForecastService
+{
+    public const TTL_SECONDS = 3600;
+
+    public function __construct(
+        private readonly ForecastProvider $provider,
+        private readonly ForecastCache $cache,
+        private readonly AlertEngine $engine,
+        private readonly Clock $clock,
+        private readonly int $ttlSeconds = self::TTL_SECONDS,
+    ) {
+    }
+
+    /**
+     * @return array<string,mixed>
+     * @throws UpstreamException quando a Open-Meteo falha e não há nada em cache
+     */
+    public function forecast(Coordinates $coordinates): array
+    {
+        $key = $coordinates->cacheKey();
+        $cached = $this->cache->get($key);
+        $now = $this->clock->now();
+
+        if ($cached !== null && $now - $cached['fetchedAt'] < $this->ttlSeconds) {
+            return $this->build($coordinates, $cached['payload'], $cached['fetchedAt'], 'cache');
+        }
+
+        try {
+            $payload = $this->provider->fetch($coordinates);
+        } catch (UpstreamException $e) {
+            if ($cached === null) {
+                throw $e;
+            }
+
+            return $this->build($coordinates, $cached['payload'], $cached['fetchedAt'], 'cache', $e->getMessage());
+        }
+
+        $this->cache->put($key, $payload, $now);
+
+        return $this->build($coordinates, $payload, $now, 'open-meteo');
+    }
+
+    /**
+     * @param array<string,mixed> $payload
+     * @return array<string,mixed>
+     */
+    private function build(Coordinates $coordinates, array $payload, int $fetchedAt, string $source, ?string $upstreamError = null): array
+    {
+        $daily = is_array($payload['daily'] ?? null) ? $payload['daily'] : [];
+        $stale = $upstreamError !== null;
+
+        return [
+            'location' => [
+                'latitude' => $coordinates->latitude,
+                'longitude' => $coordinates->longitude,
+                'timezone' => is_string($payload['timezone'] ?? null) ? $payload['timezone'] : null,
+                'elevation' => self::num($payload['elevation'] ?? null),
+            ],
+            'days' => self::days($daily),
+            'alerts' => array_map(fn (Alert $a) => $a->toArray(), $this->engine->evaluate($daily)),
+            'meta' => [
+                'source' => $source,
+                'stale' => $stale,
+                'fetchedAt' => gmdate('c', $fetchedAt),
+                'expiresAt' => gmdate('c', $fetchedAt + $this->ttlSeconds),
+                'message' => $stale
+                    ? 'A Open-Meteo não está a responder. A mostrar a última previsão guardada para este local.'
+                    : null,
+                'upstreamError' => $upstreamError,
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string,mixed> $daily
+     * @return list<array{date:string,min:?float,max:?float,precipitation:?float}>
+     */
+    private static function days(array $daily): array
+    {
+        $dates = is_array($daily['time'] ?? null) ? array_values($daily['time']) : [];
+        $col = static fn (string $k): array => is_array($daily[$k] ?? null) ? array_values($daily[$k]) : [];
+        $min = $col('temperature_2m_min');
+        $max = $col('temperature_2m_max');
+        $precip = $col('precipitation_sum');
+
+        $days = [];
+        foreach ($dates as $i => $date) {
+            if (!is_string($date)) {
+                continue;
+            }
+            $days[] = [
+                'date' => $date,
+                'min' => self::num($min[$i] ?? null),
+                'max' => self::num($max[$i] ?? null),
+                'precipitation' => self::num($precip[$i] ?? null),
+            ];
+        }
+
+        return $days;
+    }
+
+    private static function num(mixed $v): ?float
+    {
+        return is_int($v) || is_float($v) ? (float) $v : null;
+    }
+}
