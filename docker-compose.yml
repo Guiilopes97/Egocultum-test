@@ -1,0 +1,16 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      # Variáveis opcionais (valores por omissão no código):
+      # OPEN_METEO_URL: https://api.open-meteo.com/v1/forecast
+      # CACHE_TTL_SECONDS: 3600
+      # OPEN_METEO_TIMEOUT: 6
+      DB_PATH: /app/data/app.sqlite
+    volumes:
+      - app-data:/app/data
+
+volumes:
+  app-data:
